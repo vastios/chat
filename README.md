@@ -13,14 +13,14 @@ Tutto gira sul tuo computer: **Python + Streamlit + LM Studio**. Nessun dato esc
 
 | Vecchio progetto (RPG) | Nuovo progetto (chat personaggi) |
 |---|---|
-| `app.py` — interfaccia Streamlit | `app.py` — interfaccia Streamlit (menu iniziale + linguette Gioco/Personaggio/Luoghi; gioco a larghezza piena: pannello dialogo a sinistra, pannello regia e selettori a destra; bolle colorate per PNG in scena) |
+| `app.py` — interfaccia Streamlit | `app.py` — interfaccia Streamlit (menu iniziale + linguette Gioco/Personaggio/Io/Luoghi; gioco a larghezza piena: pannello dialogo a sinistra, pannello regia e selettori a destra; bolle colorate per PNG in scena, battute del 🌌 Narratore per gli eventi) |
 | `config.py` — percorsi e prompt | `config.py` — percorsi, modelli e prompt |
 | `game/database.py` — SQLite | `personaggi/database.py` — **archivio JSON** |
 | `game/character.py` + `npcs.py` — scheda RPG e PNG | `personaggi/personaggio.py` — scheda identità del personaggio |
 | *ricordi e fiducia aggiornati a mano* | `personaggi/memoria.py` — ricordi, fiducia, umore con log e annulla |
 | `game/narrator.py` — LM Studio | `personaggi/lmstudio.py` — **stesso collegamento, identico**; `personaggi/narratore.py` — prompt e streaming |
 | *assente (mai collegato)* | `personaggi/archivista.py` — **aggiorna la memoria da solo** |
-| *assente (mai collegato)* | `personaggi/regia.py` — **chat di servizio con la macchina** (nuovi PNG, proposte di memoria da confermare) |
+| *assente (mai collegato)* | `personaggi/regia.py` — **chat di servizio con la macchina** (nuovi PNG, proposte di eventi, proposte di memoria da confermare) |
 | `game/world.py`, `combat.py`, `inventory.py` | *rimossi: niente RPG (per ora)* |
 
 ## I file JSON della memoria
@@ -30,6 +30,8 @@ Ogni personaggio ha la sua cartella in `dati/personaggi/<id>/`, leggibile a occh
 ```
 dati/
   personaggi.json              elenco di tutti i personaggi
+  utente.json                  la SCHEDA DEL TUO personaggio (linguetta 🙋 Io);
+                               il campo segreto resta tuo: non arriva mai al modello
   impostazioni.json            il tuo nome
   personaggi/
     sofia/
@@ -88,20 +90,22 @@ streamlit run app.py
    personaggio), subito sotto una **riga d'informazioni sempre aggiornata** —
    origine, umore, fiducia, numero di messaggi, ultimo scambio — e ancora
    sotto la **barra delle linguette a bottone, centrata e compatta**:
-   **⬅️ Menu**, **💬 Gioco**, **🪪 Personaggio**, **🗺️ Luoghi**, tutte con la
-   stessa estetica e quella attiva evidenziata. Aggiungerne una nuova è una
-   riga in `LINGUETTE_APP`.
+   **⬅️ Menu**, **💬 Gioco**, **🪪 Personaggio**, **🙋 Io**, **🗺️ Luoghi**,
+   tutte con la stessa estetica e quella attiva evidenziata. Aggiungerne
+   una nuova è una riga in `LINGUETTE_APP`.
 5. **Comandi di servizio** nella **🛠️ Regia** (pannello di destra, il titolo
    resta fisso in cima anche mentre i messaggi scorrono): parli con
    la macchina, fuori dal gioco. Puoi far **arrivare un nuovo PNG** in scena
    (lo compone e lo aggiunge **subito alla scena attuale**), segnalare che
-   qualcuno **esce di scena**, chiedere aggiornamenti alla memoria — la
-   macchina prepara la proposta e la applichi solo dopo **✅ Applica** — e
-   fare domande sull'app. Mentre la macchina ragiona vedrai l'indicatore
-   «🎬 La macchina valuta la richiesta…»; se LM Studio non risponde, l'errore
-   compare nella regia stessa e il gioco continua. Sotto restano i
-   **selettori** (v. sotto). Se lo schermo è molto basso, la colonna di
-   destra scrolla dentro se stessa per tenere la regia sempre utilizzabile.
+   qualcuno **esce di scena**, **chiedere un evento del mondo** (es. "fai
+   iniziare a piovere") o lasciare che sia lei a **proponertene uno** —
+   l'evento entra in scena solo dopo **Accetta** — e chiedere aggiornamenti
+   alla memoria, che applichi solo dopo **Applica**. Mentre la macchina
+   ragiona vedrai l'indicatore «🎬 La macchina valuta la richiesta…»; se
+   LM Studio non risponde, l'errore compare nella regia stessa e il gioco
+   continua. Sotto restano i **selettori** (v. sotto). Se lo schermo è molto
+   basso, la colonna di destra scrolla dentro se stessa per tenere la regia
+   sempre utilizzabile.
 6. **🎛️ Selettori — la scena e chi la abita.** Ogni PNG **in scena** appare
    come una **chip col nome colorato**: quel colore è **lo stesso delle sue
    bolle** nella chat (dialogo e azioni), così chi parla si vede a colpo
@@ -116,12 +120,23 @@ streamlit run app.py
    ("Marco: …") diventa una **bolla del colore di quel PNG**, col suo nome
    colorato sopra. La riga d'informazioni in alto mostra «👥 …» con la
    compagnia attuale.
-8. **Guarda la memoria crescere** nella linguetta **🪪 Personaggio**: umore,
+8. **Gli eventi del mondo sono voce del 🌌 Narratore.** Un temporale, una
+   telefonata, un cliente che entra: arrivano **solo dalla regia** — li
+   richiedi tu o li propone la macchina — e diventano **didascalie centrate
+   e neutre** nella chat solo dopo la tua conferma. L'archivista li trasforma
+   subito in situazione e ricordi, così il personaggio li ricorda, mentre
+   gli attori non inventano mai eventi da soli.
+9. **La tua scheda è nella linguetta 🙋 Io**: aspetto, personalità, storia,
+   obiettivi — il modello la legge per interagire col tuo personaggio, e il
+   **segreto** che scrivi lì non gli viene mai inviato: lo scoprirà solo se
+   lo riveli nel dialogo. Lo modifichi quando vuoi dall'editor nella stessa
+   linguetta.
+10. **Guarda la memoria crescere** nella linguetta **🪪 Personaggio**: umore,
    situazione, fiducia e ricordi si aggiornano dopo ogni scambio. Se un
    aggiornamento non ti piace: *Annulla*. Nella stessa linguetta modifichi
    la scheda e gestisci cronologia ed eliminazione.
-9. La linguetta **🗺️ Luoghi** è pronta per le novità che verranno.
-10. Il tuo nome lo imposti nella barra laterale: il personaggio ti chiamerà per nome.
+11. La linguetta **🗺️ Luoghi** è pronta per le novità che verranno.
+12. Il tuo nome lo imposti nella barra laterale: il personaggio ti chiamerà per nome.
 
 ## La fiducia e il segreto
 

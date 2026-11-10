@@ -17,15 +17,25 @@ propria, larghi quanto tutto lo schermo: a sinistra la chat con bolle
 tonde per i dialoghi e riquadri tratteggiati per le azioni scritte in
 *asterischi* — ogni PNG ha il suo colore, che è anche il colore del suo
 nome nei selettori —; a destra in alto la 🛠️ Regia, la chat di servizio
-con la macchina (nuovi PNG che entrano in scena, uscite, aggiornamenti
-della memoria da confermare), e in basso i selettori: i PNG in scena con
-i nomi colorati, la tendina per far entrare un PNG esistente, il bottone
-➕ Nuovo PNG (entra nella scena attuale, non apre una chat a parte), il
-cambio roleplay e i luoghi.
+con la macchina (nuovi PNG che entrano in scena, uscite, proposte di
+eventi del mondo, aggiornamenti della memoria da confermare), e in basso
+i selettori: i PNG in scena con i nomi colorati, la tendina per far
+entrare un PNG esistente, il bottone ➕ Nuovo PNG (entra nella scena
+attuale, non apre una chat a parte), il cambio roleplay e i luoghi.
 
 Il roleplay può avere più PNG in scena: quando ne partecipano più di
 uno, l'attore scrive le battute di tutti (una per riga, col nome davanti)
 e l'app le spezza in bolle colorate per personaggio.
+
+Gli eventi del mondo — un temporale, una telefonata, un cliente che
+entra — arrivano solo dalla regia: la macchina li propone e diventano
+battute del 🌌 Narratore (didascalie centrate e neutre) solo dopo la
+conferma dell'utente; l'archivista li trasforma subito in situazione e
+ricordi, e così il modello li conosce.
+
+La persona umana gioca con la propria scheda, nella linguetta 🙋 Io: il
+modello la legge per interagire col suo personaggio, ma il campo
+"segreto" di quella scheda non gli viene mai inviato.
 
 La pagina resta fissa alle dimensioni dello schermo: a muoversi sono solo
 la conversazione e la regia, ognuna dentro il proprio pannello.
@@ -99,6 +109,7 @@ ORIGINI = {
 LINGUETTE_APP = [
     ("gioco", "💬 Gioco"),
     ("personaggio", "🪪 Personaggio"),
+    ("io", "🙋 Io"),
     ("luoghi", "🗺️ Luoghi"),
 ]
 
@@ -311,6 +322,10 @@ CSS_GIOCO = """
 .chat-bolle .bolla.pg {
   background:rgba(134,142,150,0.15); border:1px solid rgba(134,142,150,0.35);
   border-radius:16px 16px 16px 4px;
+}
+.chat-bolle .bolla.evento {
+  background:rgba(62,68,80,0.07); border:1px solid rgba(62,68,80,0.30);
+  border-radius:12px; font-size:0.95em; text-align:center;
 }
 .chat-bolle .bolla.ut {
   background:rgba(88,131,242,0.16); border:1px solid rgba(88,131,242,0.40);
@@ -568,6 +583,21 @@ def bolla_html(voce, mappa_scena, nome_ut):
     solo azioni. `voce` è un messaggio (ruolo, testo, chi): il colore della
     bolla e del nome dell'autore è quello del PNG in scena che ha parlato."""
     testo = voce.get("testo") or ""
+    # La voce del narratore: gli eventi del mondo accettati dalla regia.
+    # Non sono di nessun PNG: didascalia centrata e neutra, con il gesto
+    # in corsivo quando l'evento lo usa.
+    if voce.get("ruolo") == "evento":
+        pezzi_corpo = []
+        for tipo_pezzo, pezzo in parti_parlato_azioni(testo):
+            if tipo_pezzo == "azione":
+                pezzi_corpo.append('<span class="az">' + modulo_html.escape(pezzo) + "</span>")
+            else:
+                pezzi_corpo.append(modulo_html.escape(pezzo).replace("\n", "<br>"))
+        return (
+            '<div class="riga centro">'
+            '<div class="autore">🌌 Narratore</div>'
+            '<div class="bolla evento">' + "".join(pezzi_corpo) + "</div></div>"
+        )
     parti = parti_parlato_azioni(testo)
     utente = voce.get("ruolo") == "utente"
     chi = "" if utente else str(voce.get("chi") or "")
@@ -611,7 +641,8 @@ def chat_html(messaggi, mappa_scena, nome_ut, chi_default=""):
     bolle = []
     for voce in messaggi:
         voce_completa = dict(voce)
-        if voce_completa.get("ruolo") != "utente" and not voce_completa.get("chi"):
+        if (voce_completa.get("ruolo") not in ("utente", "evento")
+                and not voce_completa.get("chi")):
             voce_completa["chi"] = chi_default
         bolle.append(bolla_html(voce_completa, mappa_scena, nome_ut))
     return '<div class="chat-bolle">' + "".join(bolle) + '<div id="fine-chat"></div></div>'
@@ -663,7 +694,7 @@ def pannello_proposta_memoria(pid):
             st.markdown("- " + riga)
         colonna_si, colonna_no = st.columns(2)
         with colonna_si:
-            if st.button("✅ Applica", type="primary", use_container_width=True,
+            if st.button("Applica", type="primary", use_container_width=True,
                          key="regia_applica"):
                 cambiamenti = modulo_memoria.applica_aggiornamenti(
                     pid, modifiche, nota="Aggiornamento dalla regia",
@@ -674,8 +705,43 @@ def pannello_proposta_memoria(pid):
                     st.toast("Memoria aggiornata: " + " · ".join(cambiamenti[:3]), icon="🧠")
                 st.rerun()
         with colonna_no:
-            if st.button("❌ Scarta", use_container_width=True, key="regia_scarta"):
+            if st.button("Scarta", use_container_width=True, key="regia_scarta"):
                 st.session_state.pop("proposta_memoria", None)
+                st.rerun()
+
+
+def pannello_proposta_evento(pid):
+    """Carta di conferma per un evento del mondo proposto dalla regia.
+
+    L'evento entra nella conversazione come voce del 🌌 Narratore solo se
+    l'utente lo accetta; poi l'archivista lo trasforma subito in memoria
+    (situazione e ricordi), così il modello lo conosce allo scambio dopo.
+    """
+    proposta = st.session_state.get("proposta_evento")
+    if not proposta or proposta.get("pid") != pid:
+        return
+    testo = str(proposta.get("testo") or "").strip()
+    if not testo:
+        return
+    with st.container(border=True):
+        st.markdown("🌌 **Proposta di evento** — entra in scena solo se la confermi:")
+        st.markdown(testo)
+        colonna_si, colonna_no = st.columns(2)
+        with colonna_si:
+            if st.button("Accetta", type="primary",
+                         use_container_width=True, key="regia_evento_si"):
+                database.aggiungi_messaggio(pid, "evento", testo)
+                st.session_state.pop("proposta_evento", None)
+                if st.session_state.archivista_attivo:
+                    with st.spinner("🧠 La memoria registra l'evento…"):
+                        archivista.aggiorna_memoria(
+                            pid, st.session_state.nome_utente.strip()
+                        )
+                st.toast("🌌 Evento inserito in scena.", icon="🌌")
+                st.rerun()
+        with colonna_no:
+            if st.button("Scarta", use_container_width=True, key="regia_evento_no"):
+                st.session_state.pop("proposta_evento", None)
                 st.rerun()
 
 
@@ -683,10 +749,15 @@ def elabora_regia(pid, testo, scheda, memoria_dati):
     """Gestisce una richiesta di servizio: risposta della macchina ed eventuali azioni."""
     database.aggiungi_messaggio_regia(pid, "utente", testo)
     nomi_png = [p["nome"] for p in database.lista_personaggi()]
+    in_scena, _ = database.carica_scena(pid)
+    nomi_scena = [
+        (database.trova_personaggio(id_png) or {}).get("nome", str(id_png))
+        for id_png in in_scena
+    ]
     try:
         with st.spinner("🎬 La macchina valuta la richiesta…"):
             messaggio, azione = modulo_regia.interpreta(
-                testo, scheda, memoria_dati, nomi_png
+                testo, scheda, memoria_dati, nomi_png, nomi_scena
             )
     except ErroreLMStudio as errore:
         database.aggiungi_messaggio_regia(pid, "macchina", "⚠️ " + str(errore))
@@ -722,6 +793,15 @@ def elabora_regia(pid, testo, scheda, memoria_dati):
         database.aggiungi_messaggio_regia(
             pid, "macchina",
             messaggio + "\n\n📝 Ho pronto la proposta: controllala e confermala qui sotto.",
+        )
+        st.rerun()
+
+    if azione["azione"] == "evento" and azione["evento"]:
+        st.session_state["proposta_evento"] = {"pid": pid, "testo": azione["evento"]}
+        database.aggiungi_messaggio_regia(
+            pid, "macchina",
+            messaggio + "\n\n🌌 Ho pronto la proposta di evento: "
+            "inseriscila in scena solo se ti convince.",
         )
         st.rerun()
 
@@ -934,6 +1014,7 @@ def schermata_app():
     messaggi = conversazione.get("messaggi", [])
     dati_indice = database.trova_personaggio(pid) or {}
     nome_utente_mostrato = st.session_state.nome_utente.strip() or "Tu"
+    scheda_utente = database.carica_scheda_utente()
 
     # Chi è in scena e con quale colore (i colori mancanti vengono assegnati
     # e salvati qui: restano stabili). Le schede servono al prompt di scena.
@@ -1016,8 +1097,10 @@ def schermata_app():
                     "4. Hai sbagliato qualcosa? In 🪪 Personaggio trovi "
                     "**↩️ Annulla ultima modifica della memoria**.\n"
                     "5. In alto a destra c'è la **🛠️ Regia**: parli con la macchina, "
-                    "fuori dal gioco (far arrivare un nuovo PNG, aggiornamenti della "
-                    "memoria da confermare, comunicazioni di servizio)."
+                    "fuori dal gioco (far arrivare un nuovo PNG, proporre un evento "
+                    "del mondo, aggiornamenti della memoria da confermare).\n"
+                    "6. La tua scheda è nella linguetta **🙋 Io**: il modello la legge "
+                    "per interagire col tuo personaggio (il segreto, no)."
                 )
                 if st.button("Ho capito, iniziamo!", type="primary", key="bottone_fine_tutorial"):
                     st.session_state.tutorial_attivo = False
@@ -1049,7 +1132,8 @@ def schermata_app():
             with st.container(height=430, border=True):
                 st.caption(
                     "Comunicazioni di servizio: far arrivare un nuovo PNG, "
-                    "un'uscita di scena, aggiornamenti della memoria da confermare…"
+                    "proporre un evento del mondo, aggiornamenti della memoria "
+                    "da confermare…"
                 )
                 if not storico_regia.get("messaggi"):
                     st.caption("Nessuna comunicazione: scrivi alla macchina qui sotto.")
@@ -1060,6 +1144,7 @@ def schermata_app():
                     ):
                         st.markdown(voce.get("testo", ""))
                 pannello_proposta_memoria(pid)
+                pannello_proposta_evento(pid)
                 st.markdown('<div id="fine-regia"></div>', unsafe_allow_html=True)
             # La casella della regia è un form semplice: funziona in ogni
             # versione di Streamlit e non fa conflitto con la chat di gioco.
@@ -1164,6 +1249,7 @@ def schermata_app():
                 for pezzo in narratore.genera_risposta(
                     scheda_fresca, memoria_fresca, conversazione_fresca, nome_utente,
                     scena=scena, schede_scena=schede_scena,
+                    scheda_utente=scheda_utente,
                 ):
                     accumulo.append(pezzo)
                     battute_live = narratore.spezza_risposta("".join(accumulo), scena, pid)
@@ -1294,6 +1380,52 @@ def schermata_app():
                     database.elimina_personaggio(pid)
                     vai_al_menu()
                     st.rerun()
+
+    elif st.session_state.linguetta == "io":
+        nome_mostrato = st.session_state.nome_utente.strip() or "te"
+        with pannello_scrollabile():
+            st.markdown(
+                "**Scheda di " + nome_mostrato + "** — il personaggio della persona umana"
+            )
+            st.caption(
+                "Il modello legge questa scheda per interagire col tuo personaggio: "
+                "aspetto, carattere, obiettivi. Il **segreto** resta tuo: non gli viene "
+                "mai inviato, lo scoprirà solo se lo riveli nel dialogo."
+            )
+            scheda_utente_attuale = modulo_personaggio.normalizza_scheda(
+                database.carica_scheda_utente()
+            )
+            scheda_piena = any(v for v in scheda_utente_attuale.values())
+            with st.expander("✏️ Modifica la tua scheda", expanded=not scheda_piena):
+                with st.form("form_modifica_scheda_utente"):
+                    nuovi_valori = {}
+                    for campo, etichetta in modulo_personaggio.CAMPI_SCHEDA:
+                        aiuto = (
+                            "Solo per te: il modello non lo conosce."
+                            if campo == "segreto" else None
+                        )
+                        nuovi_valori[campo] = st.text_area(
+                            etichetta,
+                            value=scheda_utente_attuale.get(campo, ""),
+                            height=60 if campo != "storia" else 90,
+                            help=aiuto,
+                        )
+                    if st.form_submit_button("Salva la tua scheda", use_container_width=True):
+                        database.salva_scheda_utente(
+                            modulo_personaggio.normalizza_scheda(nuovi_valori)
+                        )
+                        st.rerun()
+            if scheda_piena:
+                for campo, etichetta in modulo_personaggio.CAMPI_SCHEDA:
+                    valore = scheda_utente_attuale.get(campo, "")
+                    if valore:
+                        st.markdown(f"**{etichetta}:** {valore}")
+            else:
+                st.info(
+                    "Scheda vuota: compila qualche campo e il modello inizierà a "
+                    "conoscere il tuo personaggio — il tuo aspetto, la tua storia, "
+                    "cosa vuoi ottenere."
+                )
 
     else:
         with pannello_scrollabile():

@@ -61,6 +61,16 @@ def _normalizza_aggiornamenti(dati):
     return puliti
 
 
+def _etichetta_messaggio(messaggio, scheda):
+    """Nome di chi ha scritto il messaggio, per il prompt dell'archivista."""
+    ruolo = messaggio.get("ruolo")
+    if ruolo == "utente":
+        return "UTENTE"
+    if ruolo == "evento":
+        return "NARRATORE"
+    return str(scheda.get("nome", "PERSONAGGIO"))
+
+
 def aggiorna_memoria(id_personaggio, nome_utente=""):
     """Rilegge l'ultimo scambio e aggiorna memoria.json.
 
@@ -87,7 +97,9 @@ def aggiorna_memoria(id_personaggio, nome_utente=""):
             gia_elaborati = 0
         totale_messaggi = len(messaggi)
         nuovi = messaggi[gia_elaborati:]
-        if not any(m.get("ruolo") == "utente" for m in nuovi):
+        # L'archivista si attiva se nell'attesa c'è almeno una battuta dell'utente
+        # oppure un evento accettato dalla regia (la voce del narratore).
+        if not any(m.get("ruolo") in ("utente", "evento") for m in nuovi):
             return []
         messaggi = nuovi
 
@@ -110,12 +122,11 @@ def aggiorna_memoria(id_personaggio, nome_utente=""):
                 "content": (
                     f"MEMORIA ATTUALE DI {scheda.get('nome', 'il personaggio')}:\n"
                     + json.dumps(memoria_attuale, ensure_ascii=False, indent=1)
-                    + "\n\nULTIMO SCAMBIO CON "
+                    + "\n\nULTIMI MESSAGGI (scambio con "
                     + (nome_utente or "l'utente").upper()
-                    + ":\n"
+                    + ": i messaggi NARRATORE sono eventi del mondo accettati):\n"
                     + "\n".join(
-                        f"{'UTENTE' if m.get('ruolo') == 'utente' else scheda.get('nome', 'PERSONAGGIO')}: "
-                        f"{m.get('testo', '')}"
+                        f"{_etichetta_messaggio(m, scheda)}: {m.get('testo', '')}"
                         for m in messaggi
                         if m.get("testo")
                     )

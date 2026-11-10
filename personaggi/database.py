@@ -9,6 +9,7 @@ Struttura su disco:
 
     dati/
       personaggi.json                 <- indice di tutti i personaggi
+      utente.json                     <- scheda del personaggio della persona umana
       personaggi/
         <id>/
           scheda.json                 <- identità canonica (stabile)
@@ -217,6 +218,32 @@ def carica_impostazioni():
 
 def salva_impostazioni(impostazioni):
     _scrivi_json(_percorso_impostazioni(), impostazioni)
+
+
+# ---------------------------------------------------------------------------
+# Scheda dell'utente (il personaggio della persona umana)
+# ---------------------------------------------------------------------------
+
+def _percorso_utente():
+    return DATI_DIR / "utente.json"
+
+
+def carica_scheda_utente():
+    """La scheda del personaggio dell'utente (dati/utente.json).
+
+    È l'identità con cui la persona entra in gioco: aspetto, personalità,
+    storia, obiettivi… Il modello la legge per interagire con lei, ma il
+    campo "segreto" non gli viene mai passato: lo scoprirà solo se l'utente
+    lo rivela nel dialogo. Il file nasce vuoto e si riempie dalla linguetta
+    🙋 Io; nessun errore se manca, si torna una scheda vuota.
+    """
+    inizializza_archivio()
+    return _leggi_json(_percorso_utente(), {})
+
+
+def salva_scheda_utente(scheda):
+    """Salva la scheda dell'utente (dict pulito con i campi canonici)."""
+    _scrivi_json(_percorso_utente(), scheda)
 
 
 # ---------------------------------------------------------------------------
